@@ -47,7 +47,9 @@ def build_job_cmd(
     if _is_single_task(task):
         if use_registry:
             if not registry_path.exists():
-                raise SystemExit(f"registry.json not found at {registry_path} — run 'just data' first")
+                raise SystemExit(
+                    f"registry.json not found at {registry_path} — run 'just data' first"
+                )
             task_id = task.split("/", 1)[1]
             source_flags = [
                 "-d",

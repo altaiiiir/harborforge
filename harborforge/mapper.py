@@ -190,8 +190,6 @@ class DataMapper(ABC):
             copy_lines = _verifier_copy_lines(dest_names)
             extra_copies = f"\n{copy_lines}" if copy_lines else ""
             verifier_df_with_copy = (
-                base
-                + extra_copies
-                + "\nCOPY test.sh /tests/test.sh\nRUN chmod +x /tests/test.sh\n"
+                base + extra_copies + "\nCOPY test.sh /tests/test.sh\nRUN chmod +x /tests/test.sh\n"
             )
             (tests_dir / "Dockerfile").write_text(verifier_df_with_copy, encoding="utf-8")
