@@ -80,7 +80,3 @@ MyMapper().run(output_dir=Path(".data/tasks"), registry_path=Path("registry.json
 | `verifier_dockerfile(task_data)` | optional | Full verifier Dockerfile when no pre-built image tag |
 
 SEPARATE verifier mode activates when any of `verifier_dockerfile()`, `verifier_image_tag()`, or `verifier_files()` is set. Files from `verifier_files()` are copied into `tests/` and the generated Dockerfile adds `COPY {dest} /verifier/{dest}` lines (top-level directories deduplicated).
-
-## Reference implementation
-
-[g9](https://github.com/altaiiiir/g9) — maps [DSGym](https://github.com/DS-Gym/DS-Gym) benchmarks to Harbor using HarborForge.
