@@ -1,6 +1,6 @@
 # HarborForge
 
-[![CI](https://github.com/altaiiiir/harborforge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/altaiiiir/harborforge/actions/workflows/ci.yml) [![Downloads](https://img.shields.io/pypi/dt/harborforge)](https://pypi.org/project/harborforge/)
+[![CI](https://github.com/altaiiiir/harborforge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/altaiiiir/harborforge/actions/workflows/ci.yml) [![PyPI](https://img.shields.io/pypi/v/harborforge)](https://pypi.org/project/harborforge/) [![Downloads](https://static.pepy.tech/badge/harborforge)](https://pepy.tech/project/harborforge)
 
 Forge [Harbor](https://github.com/laude-institute/harbor) task directories from any evaluation benchmark.
 
