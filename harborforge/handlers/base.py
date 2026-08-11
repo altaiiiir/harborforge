@@ -7,8 +7,9 @@ Each dataset subclass must implement:
   - dockerfile(task_data)   → str   content for environment/Dockerfile
 
 Optional overrides:
-  - data_files(task_data)   → list[tuple[Path, str]]  (local_path, dest_in_build_context) pairs
-  - task_toml(task_id)      → str   content for task.toml
+  - data_files(task_data)    → list[tuple[Path, str]]  (local_path, dest_in_build_context) pairs
+  - verifier_files(task_data)→ list[tuple[Path, str]]  (local_path, dest_relative_to_tests/) pairs
+  - task_toml(task_id)       → str   content for task.toml
 """
 
 from abc import ABC, abstractmethod
@@ -64,6 +65,13 @@ class DatasetHandler(ABC):
         """
         Returns (local_path, dest_in_build_context) pairs for files to COPY into the image.
         dest_in_build_context is relative to environment/ (e.g. 'data/train.csv').
+        """
+        return []
+
+    def verifier_files(self, task_data: dict[str, Any]) -> list[tuple[Path, str]]:
+        """
+        Returns (local_path, dest_relative_to_tests/) pairs for SEPARATE verifier mode.
+        Files are copied into tests/ and mounted at /verifier/{dest} in the verifier container.
         """
         return []
 

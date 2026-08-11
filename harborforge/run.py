@@ -37,15 +37,31 @@ def build_job_cmd(
     job_name: str | None = None,
     harbor_bin: Path | None = None,
     extra_args: list[str] | None = None,
+    use_registry: bool = False,
+    jobs_dir: str | None = None,
+    agent_kwargs: list[str] | None = None,
 ) -> list[str]:
     """Build a `harbor jobs start` argv with handler-aware artifact/verifier forwarding."""
     dataset_name = task.split("/")[0]
 
     if _is_single_task(task):
-        task_path = tasks_dir / task
-        if not task_path.exists():
-            raise SystemExit(f"Task not found: {task_path}")
-        source_flags = ["-p", str(task_path), "-d", dataset_name]
+        if use_registry:
+            if not registry_path.exists():
+                raise SystemExit(f"registry.json not found at {registry_path} — run 'just data' first")
+            task_id = task.split("/", 1)[1]
+            source_flags = [
+                "-d",
+                dataset_name,
+                "--registry-path",
+                str(registry_path),
+                "-i",
+                task_id,
+            ]
+        else:
+            task_path = tasks_dir / task
+            if not task_path.exists():
+                raise SystemExit(f"Task not found: {task_path}")
+            source_flags = ["-p", str(task_path), "-d", dataset_name]
     else:
         if not registry_path.exists():
             raise SystemExit(f"registry.json not found at {registry_path} — run 'just data' first")
@@ -76,6 +92,10 @@ def build_job_cmd(
         cmd += ["--n-tasks", n_tasks]
     if max_turns:
         cmd += ["--ak", f"max_turns={max_turns}"]
+    if jobs_dir:
+        cmd += ["--jobs-dir", jobs_dir]
+    for kw in agent_kwargs or []:
+        cmd += ["--ak", kw]
     if force_build:
         cmd += ["--force-build"]
 
@@ -132,6 +152,7 @@ def run(
     parser.add_argument("-l", "--n-tasks", help="Max tasks to run from dataset")
     parser.add_argument("--max-turns", help="Max agent turns")
     parser.add_argument("--force-build", action="store_true", help="Force Docker image rebuild")
+    parser.add_argument("--jobs-dir", help="Directory for Harbor job output")
     parser.add_argument(
         "--artifact",
         action="append",
@@ -154,6 +175,7 @@ def run(
         force_build=args.force_build,
         artifacts=args.artifact,
         job_name_prefix=job_name_prefix,
+        jobs_dir=args.jobs_dir,
         extra_args=extra_args,
     )
     subprocess.run(cmd, check=True)

@@ -73,9 +73,13 @@ MyMapper().run(output_dir=Path(".data/tasks"), registry_path=Path("registry.json
 | `dockerfile(task_data)` | ✅ | Content for `environment/Dockerfile` |
 | `setup()` | optional | Download/prepare data for this dataset |
 | `data_files(task_data)` | optional | Local files to COPY into the image build context |
+| `verifier_files(task_data)` | optional | Local files to COPY into the SEPARATE verifier build context (`tests/` → `/verifier/`) |
 | `artifacts()` | optional | Container paths to capture after trial |
 | `verifier_env_keys()` | optional | Env var keys to forward to the SEPARATE verifier |
-| `verifier_dockerfile(task_data)` | optional | Non-None triggers SEPARATE verifier mode |
+| `verifier_image_tag(task_data)` | optional | Pre-built image for SEPARATE verifier (skips slow base layers) |
+| `verifier_dockerfile(task_data)` | optional | Full verifier Dockerfile when no pre-built image tag |
+
+SEPARATE verifier mode activates when any of `verifier_dockerfile()`, `verifier_image_tag()`, or `verifier_files()` is set. Files from `verifier_files()` are copied into `tests/` and the generated Dockerfile adds `COPY {dest} /verifier/{dest}` lines (top-level directories deduplicated).
 
 ## Reference implementation
 

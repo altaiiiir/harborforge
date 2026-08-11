@@ -19,6 +19,15 @@ from .enrichment import TaskEnrichment
 from .handlers.base import DatasetHandler
 
 
+def _verifier_copy_lines(dest_names: list[str]) -> str:
+    """Build Dockerfile COPY lines for verifier assets with top-level directory dedup."""
+    copy_targets: set[str] = set()
+    for dest in dest_names:
+        parts = Path(dest).parts
+        copy_targets.add(parts[0] if len(parts) > 1 else dest)
+    return "\n".join(f"COPY {target} /verifier/{target}" for target in sorted(copy_targets))
+
+
 class DataMapper(ABC):
     """
     Abstract mapper from a benchmark dataset to Harbor task directories.
@@ -138,11 +147,15 @@ class DataMapper(ABC):
 
         (env_dir / "Dockerfile").write_text(handler.dockerfile(task_data), encoding="utf-8")
 
-        # Auto-detect verifier mode: SEPARATE if handler provides a verifier Dockerfile.
-        # Harbor uses tests/ as the verifier build context in SEPARATE mode.
+        # SEPARATE verifier: custom Dockerfile, pre-built image tag, or verifier_files assets.
         task_toml = handler.task_toml(task_id)
         verifier_df = handler.verifier_dockerfile(task_data)
-        if verifier_df is not None:
+        verifier_file_list = handler.verifier_files(task_data)
+        image_tag = handler.verifier_image_tag(task_data)
+        use_separate_verifier = (
+            verifier_df is not None or image_tag is not None or bool(verifier_file_list)
+        )
+        if use_separate_verifier:
             task_toml += "\n[verifier.environment]\nbuild_timeout_sec = 300.0\n"
 
         for enrichment in self.enrichments:
@@ -155,17 +168,30 @@ class DataMapper(ABC):
 
         tests_dir = task_dir / "tests"
         tests_dir.mkdir(exist_ok=True)
+
+        dest_names: list[str] = []
+        for local_path, dest_name in verifier_file_list:
+            dest = tests_dir / dest_name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(local_path, dest)
+            dest_names.append(dest_name)
+
         test_sh = tests_dir / "test.sh"
         test_sh.write_text(handler.test_sh(task_data), encoding="utf-8")
         test_sh.chmod(test_sh.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
 
-        # SEPARATE mode: write verifier Dockerfile into tests/ (Harbor's verifier build context).
-        # COPY test.sh into the image so Harbor can execute /tests/test.sh inside the container.
-        # If verifier_image_tag() is set, use the pre-built image as FROM to skip slow layers.
-        if verifier_df is not None:
-            image_tag = handler.verifier_image_tag(task_data)
-            base = f"FROM {image_tag}" if image_tag else verifier_df.rstrip()
+        if use_separate_verifier:
+            if image_tag:
+                base = f"FROM {image_tag}"
+            elif verifier_df:
+                base = verifier_df.rstrip()
+            else:
+                base = "FROM python:3.11-slim\n\nWORKDIR /verifier"
+            copy_lines = _verifier_copy_lines(dest_names)
+            extra_copies = f"\n{copy_lines}" if copy_lines else ""
             verifier_df_with_copy = (
-                base + "\nCOPY test.sh /tests/test.sh\nRUN chmod +x /tests/test.sh\n"
+                base
+                + extra_copies
+                + "\nCOPY test.sh /tests/test.sh\nRUN chmod +x /tests/test.sh\n"
             )
             (tests_dir / "Dockerfile").write_text(verifier_df_with_copy, encoding="utf-8")

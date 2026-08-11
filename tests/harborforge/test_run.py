@@ -60,6 +60,28 @@ class TestBuildJobCmd:
         assert "--ve" in cmd and "KAGGLE_TOKEN=secret" in cmd
         assert cmd[-4:] == ["--env", "gke", "--ek", "cluster_name=foo"]
 
+    def test_single_task_via_registry(self, tmp_path):
+        tasks_dir = tmp_path / "tasks"
+        (tasks_dir / "refactor" / "task_a").mkdir(parents=True)
+        registry_path = tmp_path / "registry.json"
+        registry_path.write_text("[]")
+
+        cmd = build_job_cmd(
+            {},
+            tasks_dir=tasks_dir,
+            registry_path=registry_path,
+            task="refactor/task_a",
+            model="gemini/gemini-2.5-flash",
+            job_name="test-job",
+            harbor_bin=Path("/usr/bin/harbor"),
+            use_registry=True,
+        )
+
+        assert "-p" not in cmd
+        assert cmd[cmd.index("-d") + 1] == "refactor"
+        assert cmd[cmd.index("--registry-path") + 1] == str(registry_path)
+        assert cmd[cmd.index("-i") + 1] == "task_a"
+
     def test_agent_flag(self, tmp_path):
         tasks_dir = tmp_path / "tasks"
         task_dir = tasks_dir / "daeval" / "0"
@@ -80,3 +102,45 @@ class TestBuildJobCmd:
 
         a_idx = cmd.index("-a")
         assert cmd[a_idx + 1] == "terminus-2"
+
+    def test_jobs_dir_flag(self, tmp_path):
+        tasks_dir = tmp_path / "tasks"
+        task_dir = tasks_dir / "daeval" / "0"
+        task_dir.mkdir(parents=True)
+        registry_path = tmp_path / "registry.json"
+        registry_path.write_text("{}")
+
+        cmd = build_job_cmd(
+            {},
+            tasks_dir=tasks_dir,
+            registry_path=registry_path,
+            task="daeval/0",
+            model="anthropic/claude-haiku-4-5-20251001",
+            job_name="test-job",
+            harbor_bin=Path("/usr/bin/harbor"),
+            jobs_dir="/tmp/jobs",
+        )
+
+        assert cmd[cmd.index("--jobs-dir") + 1] == "/tmp/jobs"
+
+    def test_agent_kwargs(self, tmp_path):
+        tasks_dir = tmp_path / "tasks"
+        task_dir = tasks_dir / "daeval" / "0"
+        task_dir.mkdir(parents=True)
+        registry_path = tmp_path / "registry.json"
+        registry_path.write_text("{}")
+
+        cmd = build_job_cmd(
+            {},
+            tasks_dir=tasks_dir,
+            registry_path=registry_path,
+            task="daeval/0",
+            model="anthropic/claude-haiku-4-5-20251001",
+            job_name="test-job",
+            harbor_bin=Path("/usr/bin/harbor"),
+            agent_kwargs=["api_base=https://proxy.example/v1", "foo=bar"],
+        )
+
+        ak_values = [cmd[i + 1] for i, arg in enumerate(cmd) if arg == "--ak"]
+        assert "api_base=https://proxy.example/v1" in ak_values
+        assert "foo=bar" in ak_values
