@@ -2,7 +2,7 @@
 
 ## What this is
 
-**HarborForge** is a pip-installable library (`pip install harborforge`) for mapping evaluation benchmark datasets into [Harbor](https://github.com/laude-institute/harbor)-compatible task directories. It provides the abstract contracts; concrete benchmark adapters live elsewhere (e.g. [g9](https://github.com/altaiiiir/g9)).
+**HarborForge** is a pip-installable library (`pip install harborforge`) for mapping evaluation benchmark datasets into [Harbor](https://github.com/laude-institute/harbor)-compatible task directories. It provides the abstract contracts; concrete benchmark adapters live in consumer repos.
 
 ## Repo layout
 

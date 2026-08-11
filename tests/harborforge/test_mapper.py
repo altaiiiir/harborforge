@@ -167,6 +167,19 @@ class _HandlerWithVerifierImageTag(_HandlerWithVerifier):
         return "my-verifier:latest"
 
 
+class _HandlerWithVerifierFiles(_StubHandler):
+    def verifier_image_tag(self, task_data):
+        return "my-verifier:latest"
+
+    def verifier_files(self, task_data):
+        root = task_data["root"]
+        return [
+            (root / "grade.py", "grade.py"),
+            (root / "graders" / "scope.py", "graders/scope.py"),
+            (root / "hidden" / "test_foo.py", "hidden/test_foo.py"),
+        ]
+
+
 class TestMapperSeparateVerifier:
     def test_separate_verifier_writes_verifier_dockerfile(self, tmp_path):
         mapper = _StubMapper([("t/0", "t/0", _HandlerWithVerifier(), {})])
@@ -196,6 +209,63 @@ class TestMapperSeparateVerifier:
         mapper.map(tmp_path)
         df = (tmp_path / "t/0/tests/Dockerfile").read_text()
         assert "FROM python:3.11-slim" in df
+
+
+class TestMapperVerifierFiles:
+    def test_verifier_files_copied_to_tests(self, tmp_path):
+        assets = tmp_path / "assets"
+        (assets / "graders").mkdir(parents=True)
+        (assets / "hidden").mkdir()
+        (assets / "grade.py").write_text("# grade")
+        (assets / "graders" / "scope.py").write_text("# scope")
+        (assets / "hidden" / "test_foo.py").write_text("# test")
+
+        handler = _HandlerWithVerifierFiles()
+        mapper = _StubMapper([("t/0", "t/0", handler, {"root": assets})])
+        out = tmp_path / "out"
+        mapper.map(out)
+
+        task_tests = out / "t/0/tests"
+        assert (task_tests / "grade.py").exists()
+        assert (task_tests / "graders" / "scope.py").exists()
+        assert (task_tests / "hidden" / "test_foo.py").exists()
+
+    def test_verifier_files_dockerfile_has_copy_lines(self, tmp_path):
+        assets = tmp_path / "assets"
+        (assets / "graders").mkdir(parents=True)
+        (assets / "hidden").mkdir()
+        (assets / "grade.py").write_text("# grade")
+        (assets / "graders" / "scope.py").write_text("# scope")
+        (assets / "hidden" / "test_foo.py").write_text("# test")
+
+        handler = _HandlerWithVerifierFiles()
+        mapper = _StubMapper([("t/0", "t/0", handler, {"root": assets})])
+        out = tmp_path / "out"
+        mapper.map(out)
+
+        df = (out / "t/0/tests/Dockerfile").read_text()
+        assert df.startswith("FROM my-verifier:latest")
+        assert "COPY grade.py /verifier/grade.py" in df
+        assert "COPY graders /verifier/graders" in df
+        assert "COPY hidden /verifier/hidden" in df
+        assert "COPY test.sh /tests/test.sh" in df
+
+    def test_verifier_files_only_triggers_separate_mode(self, tmp_path):
+        assets = tmp_path / "assets"
+        assets.mkdir()
+        (assets / "judge.py").write_text("# judge")
+
+        class _FilesOnly(_StubHandler):
+            def verifier_files(self, task_data):
+                return [(assets / "judge.py", "judge.py")]
+
+        mapper = _StubMapper([("t/0", "t/0", _FilesOnly(), {})])
+        out = tmp_path / "out"
+        mapper.map(out)
+
+        toml = (out / "t/0/task.toml").read_text()
+        assert "[verifier.environment]" in toml
+        assert (out / "t/0/tests/Dockerfile").exists()
 
 
 class _AppendingEnrichment:

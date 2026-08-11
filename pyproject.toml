@@ -1,6 +1,6 @@
 [project]
 name = "harborforge"
-version = "1.0.6"
+version = "1.1.0"
 description = "Forge Harbor task directories from any evaluation benchmark"
 readme = "readme.md"
 license = { text = "MIT" }

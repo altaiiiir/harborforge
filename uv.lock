@@ -42,7 +42,7 @@ wheels = [
 
 [[package]]
 name = "harborforge"
-version = "1.0.7"
+version = "1.1.0"
 source = { editable = "." }
 
 [package.optional-dependencies]

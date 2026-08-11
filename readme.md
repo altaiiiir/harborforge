@@ -1,6 +1,6 @@
 # HarborForge
 
-[![CI](https://github.com/altaiiiir/harborforge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/altaiiiir/harborforge/actions/workflows/ci.yml) [![Downloads](https://img.shields.io/pypi/dt/harborforge)](https://pypi.org/project/harborforge/)
+[![CI](https://github.com/altaiiiir/harborforge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/altaiiiir/harborforge/actions/workflows/ci.yml) [![PyPI](https://img.shields.io/pypi/v/harborforge)](https://pypi.org/project/harborforge/) [![Downloads](https://static.pepy.tech/badge/harborforge)](https://pepy.tech/project/harborforge)
 
 Forge [Harbor](https://github.com/laude-institute/harbor) task directories from any evaluation benchmark.
 
@@ -73,10 +73,10 @@ MyMapper().run(output_dir=Path(".data/tasks"), registry_path=Path("registry.json
 | `dockerfile(task_data)` | ✅ | Content for `environment/Dockerfile` |
 | `setup()` | optional | Download/prepare data for this dataset |
 | `data_files(task_data)` | optional | Local files to COPY into the image build context |
+| `verifier_files(task_data)` | optional | Local files to COPY into the SEPARATE verifier build context (`tests/` → `/verifier/`) |
 | `artifacts()` | optional | Container paths to capture after trial |
 | `verifier_env_keys()` | optional | Env var keys to forward to the SEPARATE verifier |
-| `verifier_dockerfile(task_data)` | optional | Non-None triggers SEPARATE verifier mode |
+| `verifier_image_tag(task_data)` | optional | Pre-built image for SEPARATE verifier (skips slow base layers) |
+| `verifier_dockerfile(task_data)` | optional | Full verifier Dockerfile when no pre-built image tag |
 
-## Reference implementation
-
-[g9](https://github.com/altaiiiir/g9) — maps [DSGym](https://github.com/DS-Gym/DS-Gym) benchmarks to Harbor using HarborForge.
+SEPARATE verifier mode activates when any of `verifier_dockerfile()`, `verifier_image_tag()`, or `verifier_files()` is set. Files from `verifier_files()` are copied into `tests/` and the generated Dockerfile adds `COPY {dest} /verifier/{dest}` lines (top-level directories deduplicated).
