@@ -233,6 +233,11 @@ class TestDatasetHandlerContract:
         toml_str = handler.task_toml("myorg/task-1")
         assert "myorg/task-1" in toml_str
 
+    def test_task_toml_accepts_optional_task_data(self):
+        handler = _StubHandler()
+        toml_str = handler.task_toml("myorg/task-1", {"anything": "goes"})
+        assert "myorg/task-1" in toml_str
+
     def test_data_files_default_empty(self):
         handler = _StubHandler()
         assert handler.data_files({}) == []
@@ -253,3 +258,9 @@ class TestDatasetHandlerContract:
 
     def test_verifier_env_keys_empty_by_default(self):
         assert _StubHandler().verifier_env_keys() == []
+
+    def test_solution_sh_none_by_default(self):
+        assert _StubHandler().solution_sh({}) is None
+
+    def test_solution_files_empty_by_default(self):
+        assert _StubHandler().solution_files({}) == []

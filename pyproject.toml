@@ -1,10 +1,10 @@
 [project]
 name = "harborforge"
-version = "1.1.0"
+version = "1.2.0"
 description = "Forge Harbor task directories from any evaluation benchmark"
 readme = "readme.md"
 license = { text = "MIT" }
-requires-python = "==3.13.*"
+requires-python = ">=3.11"
 dependencies = []
 keywords = ["harbor", "llm", "evaluation", "benchmarks", "agents"]
 classifiers = [
@@ -14,6 +14,8 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
 ]
 
@@ -21,6 +23,9 @@ classifiers = [
 Homepage = "https://github.com/altaiiiir/harborforge"
 Repository = "https://github.com/altaiiiir/harborforge"
 Issues = "https://github.com/altaiiiir/harborforge/issues"
+
+[project.scripts]
+harborforge = "harborforge.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -41,13 +46,13 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py313"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
 ignore = ["E501"]
 
 [tool.mypy]
-python_version = "3.13"
+python_version = "3.11"
 strict = false
 ignore_missing_imports = true

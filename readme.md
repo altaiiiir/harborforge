@@ -31,6 +31,8 @@ Or with uv:
 uv add harborforge
 ```
 
+Requires Python 3.11+.
+
 ## Usage
 
 Implement `DatasetHandler` for each dataset type in your benchmark, then `DataMapper` to iterate over tasks:
@@ -64,6 +66,8 @@ class MyMapper(DataMapper):
 MyMapper().run(output_dir=Path(".data/tasks"), registry_path=Path("registry.json"))
 ```
 
+By default, `map()`/`run()` refuse to touch a non-empty `output_dir` and raise `FileExistsError`. Pass `overwrite=True` to wipe and recreate it, as in earlier versions.
+
 ## Handler contract
 
 | Method | Required | Purpose |
@@ -74,9 +78,23 @@ MyMapper().run(output_dir=Path(".data/tasks"), registry_path=Path("registry.json
 | `setup()` | optional | Download/prepare data for this dataset |
 | `data_files(task_data)` | optional | Local files to COPY into the image build context |
 | `verifier_files(task_data)` | optional | Local files to COPY into the SEPARATE verifier build context (`tests/` → `/verifier/`) |
+| `solution_sh(task_data)` | optional | Content for `solution/solve.sh` — a reference solution Harbor's `oracle` agent can run to validate the task and verifier |
+| `solution_files(task_data)` | optional | Local files to COPY into `solution/` alongside `solve.sh` |
+| `task_toml(task_id, task_data=None)` | optional | Content for `task.toml` — override to set per-task metadata, timeouts, or `allow_internet` |
 | `artifacts()` | optional | Container paths to capture after trial |
 | `verifier_env_keys()` | optional | Env var keys to forward to the SEPARATE verifier |
 | `verifier_image_tag(task_data)` | optional | Pre-built image for SEPARATE verifier (skips slow base layers) |
 | `verifier_dockerfile(task_data)` | optional | Full verifier Dockerfile when no pre-built image tag |
 
 SEPARATE verifier mode activates when any of `verifier_dockerfile()`, `verifier_image_tag()`, or `verifier_files()` is set. Files from `verifier_files()` are copied into `tests/` and the generated Dockerfile adds `COPY {dest} /verifier/{dest}` lines (top-level directories deduplicated).
+
+`solution/` is emitted only when `solution_sh()` returns non-`None` or `solution_files()` is non-empty, preserving prior output for handlers that don't implement it.
+
+## CLI
+
+Installing the package also installs a `harborforge` command:
+
+```sh
+harborforge --version
+harborforge registry <tasks_dir> <registry_path>   # same as generate_registry()
+```

@@ -13,6 +13,7 @@ harborforge/
   enrichment.py     # TaskEnrichment — Protocol for pre-trial instruction/MCP injection
   run.py            # Generic Harbor trial runner (wraps harbor jobs start)
   registry.py       # generate_registry() — produces registry.json
+  cli.py            # `harborforge` console script (--version, registry subcommand)
   handlers/
     base.py         # DatasetHandler contract + verifier helper templates
 
@@ -28,6 +29,8 @@ just test     # run pytest
 just format   # ruff + mypy
 ```
 
+Installing the package also installs a `harborforge` CLI (`harborforge --version`, `harborforge registry <tasks_dir> <registry_path>`) — see `harborforge/cli.py`.
+
 ## Key contracts
 
 ### DatasetHandler
@@ -41,6 +44,9 @@ Subclass this to implement a benchmark dataset type:
 | `dockerfile(task_data)` | ✅ | Content for `environment/Dockerfile` |
 | `setup()` | optional | Download/prepare data before mapping |
 | `data_files(task_data)` | optional | Local files to COPY into the agent's build context |
+| `solution_sh(task_data)` | optional | Content for `solution/solve.sh` — reference solution for Harbor's `oracle` agent |
+| `solution_files(task_data)` | optional | Local files to COPY into `solution/` alongside `solve.sh` |
+| `task_toml(task_id, task_data=None)` | optional | Content for `task.toml`; `task_data` is optional for back-compat with single-arg overrides |
 | `artifacts()` | optional | Container paths to capture after trial |
 | `verifier_env_keys()` | optional | Env var keys to forward to the SEPARATE verifier |
 | `verifier_dockerfile(task_data)` | optional | Non-None triggers SEPARATE verifier mode |
@@ -52,7 +58,7 @@ Subclass this to implement a benchmark pipeline:
 
 - `iter_tasks()` — yields `(task_id, dir_name, handler, task_data)` for each task
 - `setup()` — optional, called before mapping (downloads, prep)
-- `map(output_dir, registry_path, workers)` — writes all task directories; `workers > 1` parallelises with ThreadPoolExecutor
+- `map(output_dir, registry_path, workers, overwrite=False)` — writes all task directories; raises `FileExistsError` if `output_dir` is non-empty unless `overwrite=True`; `workers > 1` parallelises with ThreadPoolExecutor
 - `run(output_dir, registry_path, workers)` — setup() + map()
 
 ### TaskEnrichment
