@@ -5,6 +5,8 @@ import tomllib
 from collections.abc import Iterator
 from typing import Any
 
+import pytest
+
 from harborforge import DataMapper
 from harborforge.handlers.base import DatasetHandler, exact_match_verifier
 
@@ -86,12 +88,45 @@ class TestMapperDirectoryStructure:
         assert (tmp_path / "a/1").is_dir()
         assert (tmp_path / "b/0").is_dir()
 
-    def test_wipes_output_dir_on_rerun(self, tmp_path):
+    def test_overwrite_true_wipes_output_dir_on_rerun(self, tmp_path):
         mapper = _make_mapper(("t/0", "t/0", _HANDLER, {}))
         mapper.map(tmp_path)
         (tmp_path / "stale_file.txt").write_text("stale")
-        mapper.map(tmp_path)
+        mapper.map(tmp_path, overwrite=True)
         assert not (tmp_path / "stale_file.txt").exists()
+
+
+# ---------------------------------------------------------------------------
+# Non-destructive map() (overwrite flag)
+# ---------------------------------------------------------------------------
+
+
+class TestMapperOverwrite:
+    def test_raises_when_output_dir_nonempty(self, tmp_path):
+        mapper = _make_mapper(("t/0", "t/0", _HANDLER, {}))
+        tmp_path.mkdir(exist_ok=True)
+        (tmp_path / "existing.txt").write_text("keep me")
+        with pytest.raises(FileExistsError):
+            mapper.map(tmp_path)
+
+    def test_does_not_touch_existing_file_when_raising(self, tmp_path):
+        mapper = _make_mapper(("t/0", "t/0", _HANDLER, {}))
+        (tmp_path / "existing.txt").write_text("keep me")
+        with pytest.raises(FileExistsError):
+            mapper.map(tmp_path)
+        assert (tmp_path / "existing.txt").read_text() == "keep me"
+
+    def test_allows_empty_existing_dir_without_overwrite(self, tmp_path):
+        mapper = _make_mapper(("t/0", "t/0", _HANDLER, {}))
+        mapper.map(tmp_path)
+        assert (tmp_path / "t/0").is_dir()
+
+    def test_overwrite_true_replaces_nonempty_dir(self, tmp_path):
+        mapper = _make_mapper(("t/0", "t/0", _HANDLER, {}))
+        (tmp_path / "existing.txt").write_text("stale")
+        mapper.map(tmp_path, overwrite=True)
+        assert not (tmp_path / "existing.txt").exists()
+        assert (tmp_path / "t/0").is_dir()
 
 
 # ---------------------------------------------------------------------------
@@ -309,3 +344,105 @@ class TestMapperEnrichments:
         mapper.map(tmp_path)
         content = (tmp_path / "t/0/instruction.md").read_text()
         assert content == "Base"
+
+
+# ---------------------------------------------------------------------------
+# solution/ (reference solution for Harbor's oracle agent)
+# ---------------------------------------------------------------------------
+
+
+class _HandlerWithSolution(_StubHandler):
+    def solution_sh(self, task_data):
+        return "#!/bin/bash\necho done\n"
+
+
+class _HandlerWithSolutionFiles(_StubHandler):
+    def solution_sh(self, task_data):
+        return "#!/bin/bash\npython3 solve.py\n"
+
+    def solution_files(self, task_data):
+        return [(task_data["root"] / "solve.py", "solve.py")]
+
+
+class TestMapperSolution:
+    def test_no_solution_by_default(self, tmp_path):
+        mapper = _make_mapper(("t/0", "t/0", _HANDLER, {}))
+        mapper.map(tmp_path)
+        assert not (tmp_path / "t/0/solution").exists()
+
+    def test_solution_sh_written(self, tmp_path):
+        mapper = _StubMapper([("t/0", "t/0", _HandlerWithSolution(), {})])
+        mapper.map(tmp_path)
+        solve_sh = tmp_path / "t/0/solution/solve.sh"
+        assert solve_sh.read_text() == "#!/bin/bash\necho done\n"
+
+    def test_solution_sh_is_executable(self, tmp_path):
+        mapper = _StubMapper([("t/0", "t/0", _HandlerWithSolution(), {})])
+        mapper.map(tmp_path)
+        mode = (tmp_path / "t/0/solution/solve.sh").stat().st_mode
+        assert mode & stat.S_IEXEC
+
+    def test_solution_files_copied(self, tmp_path):
+        (tmp_path / "solve.py").write_text("print('42')")
+        mapper = _StubMapper([("t/0", "t/0", _HandlerWithSolutionFiles(), {"root": tmp_path})])
+        out = tmp_path / "out"
+        mapper.map(out)
+        assert (out / "t/0/solution/solve.py").read_text() == "print('42')"
+
+    def test_solution_files_without_solution_sh_still_emitted(self, tmp_path):
+        (tmp_path / "data.txt").write_text("data")
+
+        class _FilesOnly(_StubHandler):
+            def solution_files(self, task_data):
+                return [(tmp_path / "data.txt", "data.txt")]
+
+        mapper = _StubMapper([("t/0", "t/0", _FilesOnly(), {})])
+        out = tmp_path / "out"
+        mapper.map(out)
+        assert (out / "t/0/solution/data.txt").exists()
+        assert not (out / "t/0/solution/solve.sh").exists()
+
+
+# ---------------------------------------------------------------------------
+# task_toml(task_id, task_data) back-compat
+# ---------------------------------------------------------------------------
+
+
+class _HandlerWithTaskIdOnlyTaskToml(_StubHandler):
+    """Overrides task_toml with the old single-argument signature."""
+
+    def task_toml(self, task_id):
+        return (
+            f'version = "1.0"\n\n[task]\nname = "{task_id}"\n\n[verifier]\n[agent]\n[environment]\n'
+        )
+
+
+class _HandlerWithTaskDataAwareTaskToml(_StubHandler):
+    def task_toml(self, task_id, task_data=None):
+        timeout = (task_data or {}).get("timeout_sec", 900.0)
+        return (
+            f'version = "1.0"\n\n[task]\nname = "{task_id}"\n\n'
+            f"[verifier]\ntimeout_sec = {timeout}\n[agent]\n[environment]\n"
+        )
+
+
+class TestMapperTaskTomlBackCompat:
+    def test_single_arg_override_still_works(self, tmp_path):
+        mapper = _StubMapper([("my/task-1", "t/0", _HandlerWithTaskIdOnlyTaskToml(), {})])
+        mapper.map(tmp_path)
+        toml = (tmp_path / "t/0/task.toml").read_text()
+        assert "my/task-1" in toml
+
+    def test_two_arg_override_receives_task_data(self, tmp_path):
+        mapper = _StubMapper(
+            [("t/0", "t/0", _HandlerWithTaskDataAwareTaskToml(), {"timeout_sec": 42.0})]
+        )
+        mapper.map(tmp_path)
+        toml = (tmp_path / "t/0/task.toml").read_text()
+        assert "timeout_sec = 42.0" in toml
+
+    def test_default_task_toml_unaffected(self, tmp_path):
+        mapper = _make_mapper(("t/0", "t/0", _HANDLER, {}))
+        mapper.map(tmp_path)
+        toml = (tmp_path / "t/0/task.toml").read_text()
+        assert "t/0" in toml

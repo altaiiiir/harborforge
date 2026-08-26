@@ -7,9 +7,11 @@ Each dataset subclass must implement:
   - dockerfile(task_data)   → str   content for environment/Dockerfile
 
 Optional overrides:
-  - data_files(task_data)    → list[tuple[Path, str]]  (local_path, dest_in_build_context) pairs
-  - verifier_files(task_data)→ list[tuple[Path, str]]  (local_path, dest_relative_to_tests/) pairs
-  - task_toml(task_id)       → str   content for task.toml
+  - data_files(task_data)     → list[tuple[Path, str]]  (local_path, dest_in_build_context) pairs
+  - verifier_files(task_data) → list[tuple[Path, str]]  (local_path, dest_relative_to_tests/) pairs
+  - solution_sh(task_data)    → str | None  content for solution/solve.sh (None omits solution/)
+  - solution_files(task_data) → list[tuple[Path, str]]  (local_path, dest_relative_to_solution/) pairs
+  - task_toml(task_id, task_data) → str   content for task.toml
 """
 
 from abc import ABC, abstractmethod
@@ -75,7 +77,21 @@ class DatasetHandler(ABC):
         """
         return []
 
-    def task_toml(self, task_id: str) -> str:
+    def solution_sh(self, task_data: dict[str, Any]) -> str | None:
+        """Returns solution/solve.sh content, or None to omit solution/ entirely.
+
+        When present, Harbor's `oracle` agent runs this script in place of an LLM agent to
+        prove the task is well-formed and that the verifier rewards a correct answer.
+        """
+        return None
+
+    def solution_files(self, task_data: dict[str, Any]) -> list[tuple[Path, str]]:
+        """
+        Returns (local_path, dest_relative_to_solution/) pairs for files needed by solve.sh.
+        """
+        return []
+
+    def task_toml(self, task_id: str, task_data: dict[str, Any] | None = None) -> str:
         return f"""\
 version = "1.0"
 

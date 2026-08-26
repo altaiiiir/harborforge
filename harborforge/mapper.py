@@ -6,6 +6,8 @@ downloads or prep. Call `run()` as the standard entry point, or `map()`
 directly for more control.
 """
 
+import inspect
+import logging
 import shutil
 import stat
 import threading
@@ -18,6 +20,8 @@ from typing import Any
 from .enrichment import TaskEnrichment
 from .handlers.base import DatasetHandler
 
+logger = logging.getLogger(__name__)
+
 
 def _verifier_copy_lines(dest_names: list[str]) -> str:
     """Build Dockerfile COPY lines for verifier assets with top-level directory dedup."""
@@ -26,6 +30,14 @@ def _verifier_copy_lines(dest_names: list[str]) -> str:
         parts = Path(dest).parts
         copy_targets.add(parts[0] if len(parts) > 1 else dest)
     return "\n".join(f"COPY {target} /verifier/{target}" for target in sorted(copy_targets))
+
+
+def _call_task_toml(handler: DatasetHandler, task_id: str, task_data: dict[str, Any]) -> str:
+    """Call handler.task_toml(), passing task_data only if the handler's override accepts it."""
+    params = inspect.signature(handler.task_toml).parameters
+    if len(params) >= 2:
+        return handler.task_toml(task_id, task_data)
+    return handler.task_toml(task_id)
 
 
 class DataMapper(ABC):
@@ -49,16 +61,28 @@ class DataMapper(ABC):
     def setup(self) -> None:
         """Download or prepare raw data before mapping. No-op by default."""
 
-    def map(self, output_dir: Path, registry_path: Path | None = None, workers: int = 1) -> int:
+    def map(
+        self,
+        output_dir: Path,
+        registry_path: Path | None = None,
+        workers: int = 1,
+        overwrite: bool = False,
+    ) -> int:
         """
         Write all tasks to output_dir as Harbor task directories.
-        Wipes and recreates output_dir on each call.
+        If output_dir already exists and is non-empty, raises FileExistsError unless
+        overwrite=True, in which case it is wiped and recreated.
         If registry_path is given, auto-generates a Harbor registry.json.
         workers > 1 parallelises _write_task calls (useful when enrichments make LLM calls).
         Returns the number of tasks written.
         """
         if output_dir.exists():
-            shutil.rmtree(output_dir)
+            if overwrite:
+                shutil.rmtree(output_dir)
+            elif any(output_dir.iterdir()):
+                raise FileExistsError(
+                    f"{output_dir} already exists and is not empty; pass overwrite=True to replace it"
+                )
 
         tasks = list(self.iter_tasks())
         total = 0
@@ -70,8 +94,7 @@ class DataMapper(ABC):
             self._write_task(output_dir / dir_name, task_id, handler, task_data)
             with lock:
                 total += 1
-                dataset = dir_name.split("/")[0]
-                print(f"\r  ↳ {dataset} ({total}/{len(tasks)} written)", end="", flush=True)
+                logger.debug("wrote %s (%d/%d)", dir_name, total, len(tasks))
 
         if workers > 1:
             with ThreadPoolExecutor(max_workers=workers) as ex:
@@ -81,7 +104,7 @@ class DataMapper(ABC):
                 _write(item)
 
         if total:
-            print()
+            logger.info("wrote %d task(s)", total)
 
         if registry_path is not None:
             from harborforge.registry import generate_registry
@@ -89,18 +112,24 @@ class DataMapper(ABC):
             counts = generate_registry(output_dir, registry_path)
             n_datasets = len(counts)
             n_tasks = sum(counts.values())
-            print(f"✅ {registry_path} — {n_tasks} tasks across {n_datasets} datasets")
+            logger.info("✅ %s — %d tasks across %d datasets", registry_path, n_tasks, n_datasets)
 
         return total
 
-    def run(self, output_dir: Path, registry_path: Path | None = None, workers: int = 1) -> None:
+    def run(
+        self,
+        output_dir: Path,
+        registry_path: Path | None = None,
+        workers: int = 1,
+        overwrite: bool = False,
+    ) -> None:
         """
         Standard entry point: setup() → map() → optional registry.
         Adapters call this from __main__.py.
         """
         self.setup()
-        total = self.map(output_dir, registry_path, workers=workers)
-        print(f"📊 Total tasks written: {total}")
+        total = self.map(output_dir, registry_path, workers=workers, overwrite=overwrite)
+        logger.info("📊 Total tasks written: %d", total)
 
     # ---------------------------------------------------------------------------
     # Abstract
@@ -148,7 +177,7 @@ class DataMapper(ABC):
         (env_dir / "Dockerfile").write_text(handler.dockerfile(task_data), encoding="utf-8")
 
         # SEPARATE verifier: custom Dockerfile, pre-built image tag, or verifier_files assets.
-        task_toml = handler.task_toml(task_id)
+        task_toml = _call_task_toml(handler, task_id, task_data)
         verifier_df = handler.verifier_dockerfile(task_data)
         verifier_file_list = handler.verifier_files(task_data)
         image_tag = handler.verifier_image_tag(task_data)
@@ -193,3 +222,19 @@ class DataMapper(ABC):
                 base + extra_copies + "\nCOPY test.sh /tests/test.sh\nRUN chmod +x /tests/test.sh\n"
             )
             (tests_dir / "Dockerfile").write_text(verifier_df_with_copy, encoding="utf-8")
+
+        solution_sh = handler.solution_sh(task_data)
+        solution_file_list = handler.solution_files(task_data)
+        if solution_sh is not None or solution_file_list:
+            solution_dir = task_dir / "solution"
+            solution_dir.mkdir(exist_ok=True)
+
+            for local_path, dest_name in solution_file_list:
+                dest = solution_dir / dest_name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(local_path, dest)
+
+            if solution_sh is not None:
+                solve_sh = solution_dir / "solve.sh"
+                solve_sh.write_text(solution_sh, encoding="utf-8")
+                solve_sh.chmod(solve_sh.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
